@@ -9,4 +9,6 @@ async function bootstrap(): Promise<void> {
   await app.listen(process.env.PORT ?? 4000);
 }
 
-await bootstrap();
+// Not awaited: Vercel captures listen() without calling back, so a top-level
+// await here would stop the module from ever finishing to load.
+void bootstrap();

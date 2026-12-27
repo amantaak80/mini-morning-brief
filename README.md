@@ -2,7 +2,7 @@
 
 Add stocks to a watchlist and get a short, fact-only brief for each one: closing price, day change, volume ratio, 20-day high and low, and the flags those numbers trigger. It never gives advice, targets or predictions.
 
-**Live app:** _add the Vercel link here_
+**Live app:** https://mini-morning-brief-xi-five.vercel.app
 
 ## Run it
 
@@ -106,7 +106,7 @@ Optional extras included: the date picker and the GitHub Actions workflow.
 The database runs on Neon. The API and the web app are two Vercel projects from this one repository.
 
 1. Create a Neon database. With `DATABASE_URL` set to its **direct** connection string, run the migration and import commands from "Run it without Docker".
-2. Create a Vercel project with root directory `api`. Set `DATABASE_URL` to Neon's **pooled** connection string.
+2. Create a Vercel project with root directory `api` and the NestJS preset (Vercel may guess Vite). Set `DATABASE_URL` to Neon's **pooled** connection string.
 3. Create a second Vercel project with root directory `web`. Set `API_URL` to the API project's URL, without a trailing slash.
 
 ## Known limits and next steps

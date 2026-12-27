@@ -1,0 +1,59 @@
+# Start order: db -> migrate -> import -> api -> web.
+x-database-url: &database-url
+  DATABASE_URL: postgres://${POSTGRES_USER:-brief}:${POSTGRES_PASSWORD:-local-only}@db:5432/${POSTGRES_DB:-brief}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-brief}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only}
+      POSTGRES_DB: ${POSTGRES_DB:-brief}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: ./api
+    command: npm run migrate
+    environment: *database-url
+    depends_on:
+      db: { condition: service_healthy }
+
+  import:
+    build: ./importer
+    command: python -m price_import --csv /data/sample_prices.csv
+    environment: *database-url
+    volumes:
+      - ./data:/data:ro
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  api:
+    build: ./api
+    environment: *database-url
+    ports:
+      - "4000:4000"
+    depends_on:
+      import: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build: ./web
+    environment:
+      API_URL: http://api:4000
+    ports:
+      - "3000:3000"
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  db-data:

@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  importer:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: importer } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements-dev.txt
+      - run: pytest
+
+  api:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: api } }
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: brief, POSTGRES_PASSWORD: ci-only, POSTGRES_DB: brief_test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://brief:ci-only@localhost:5432/brief_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: api/package-lock.json }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run migrate
+        env: { DATABASE_URL: "${{ env.TEST_DATABASE_URL }}" }
+      - name: Import the sample data twice (the second run must change nothing)
+        working-directory: importer
+        env: { DATABASE_URL: "${{ env.TEST_DATABASE_URL }}" }
+        run: |
+          pip install -r requirements.txt
+          python -m price_import --csv ../data/sample_prices.csv
+          python -m price_import --csv ../data/sample_prices.csv 2>&1 | tee second.log
+          grep "0 inserted, 0 updated, 441 unchanged" second.log
+      - run: npm run test:e2e
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --detach --wait --wait-timeout 300 web
+      - run: curl --fail --silent http://localhost:4000/brief
+      - run: curl --fail --silent http://localhost:3000/ | grep "Data as of"
+      - if: failure()
+        run: docker compose logs
